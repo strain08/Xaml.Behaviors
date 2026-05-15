@@ -1,4 +1,4 @@
-﻿// Copyright (c) Wiesław Šoltés. All rights reserved.
+// Copyright (c) Wiesław Šoltés. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 using System;
 using System.Collections.Generic;
@@ -56,10 +56,13 @@ public class BehaviorCollection : AvaloniaList<AvaloniaObject>
         Debug.Assert(associatedObject is not null, "The previous checks should keep us from ever setting null here.");
         AssociatedObject = associatedObject;
 
+        System.Diagnostics.Debug.WriteLine($"[BehaviorCollection] ATTACHING Collection (Hash: {GetHashCode()}) to {AssociatedObject.GetType().Name} (Hash: {AssociatedObject.GetHashCode()}). Count={Count}");
+
         foreach (var item in this)
         {
             if (item is IBehavior behavior)
             {
+                System.Diagnostics.Debug.WriteLine($"[BehaviorCollection] Attaching Behavior {behavior.GetType().Name} (Hash: {behavior.GetHashCode()})");
                 behavior.Attach(AssociatedObject);
             }
         }
@@ -70,10 +73,12 @@ public class BehaviorCollection : AvaloniaList<AvaloniaObject>
     /// </summary>
     public void Detach()
     {
+        System.Diagnostics.Debug.WriteLine($"[BehaviorCollection] DETACHING Collection (Hash: {GetHashCode()}) from {AssociatedObject?.GetType().Name} (Hash: {AssociatedObject?.GetHashCode()})");
         foreach (var item in this)
         {
             if (item is IBehavior { AssociatedObject: not null } behaviorItem)
             {
+                System.Diagnostics.Debug.WriteLine($"[BehaviorCollection] Detaching Behavior {behaviorItem.GetType().Name} (Hash: {behaviorItem.GetHashCode()})");
                 behaviorItem.Detach();
             }
         }
@@ -191,9 +196,10 @@ public class BehaviorCollection : AvaloniaList<AvaloniaObject>
             }
         }
     }
-    
+
     private void BehaviorCollection_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
+        System.Diagnostics.Debug.WriteLine($"[BehaviorCollection] CollectionChanged (Hash: {GetHashCode()}). Action: {eventArgs.Action}");
         if (eventArgs.Action == NotifyCollectionChangedAction.Reset)
         {
             foreach (var behavior in _oldCollection)

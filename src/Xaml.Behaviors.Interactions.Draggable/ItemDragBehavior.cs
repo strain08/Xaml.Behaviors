@@ -1,13 +1,18 @@
-﻿// Copyright (c) Wiesław Šoltés. All rights reserved.
+// Copyright (c) Wiesław Šoltés. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 using System;
 using System.Collections;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Specialized;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media.Transformation;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Xaml.Interactivity;
 
 namespace Avalonia.Xaml.Interactions.Draggable;
@@ -25,6 +30,12 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
     private ItemsControl? _itemsControl;
     private Control? _draggedContainer;
     private bool _captured;
+    private IPointer? _pointer;
+
+    private EventHandler<PointerPressedEventArgs>? _pressedHandler;
+    private EventHandler<PointerReleasedEventArgs>? _releasedHandler;
+    private EventHandler<PointerEventArgs>? _movedHandler;
+    private EventHandler<PointerCaptureLostEventArgs>? _captureLostHandler;
 
     /// <summary>
     /// Identifies the <see cref="Orientation"/> avalonia property.
@@ -72,56 +83,142 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
     }
 
     /// <inheritdoc />
-    protected override void OnAttachedToVisualTree()
+    protected override void OnAttached()
     {
-        if (AssociatedObject is not null)
-        {
-            AssociatedObject.AddHandler(InputElement.PointerReleasedEvent, PointerReleased, RoutingStrategies.Tunnel);
-            AssociatedObject.AddHandler(InputElement.PointerPressedEvent, PointerPressed, RoutingStrategies.Tunnel);
-            AssociatedObject.AddHandler(InputElement.PointerMovedEvent, PointerMoved, RoutingStrategies.Tunnel);
-            AssociatedObject.AddHandler(InputElement.PointerCaptureLostEvent, PointerCaptureLost, RoutingStrategies.Tunnel);
-        }
+        base.OnAttached();
+        
+        _pressedHandler = (s, e) => PointerPressed(s, e);
+        _releasedHandler = (s, e) => PointerReleased(s, e);
+        _movedHandler = (s, e) => PointerMoved(s, e);
+        _captureLostHandler = (s, e) => PointerCaptureLost(s, e);
+
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] OnAttached to {AssociatedObject?.GetType().Name} (Behavior: {GetHashCode()}, Object: {AssociatedObject?.GetHashCode()})");
+        RegisterHandlers();
     }
 
     /// <inheritdoc />
+    protected override void OnDetaching()
+    {
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] OnDetaching from {AssociatedObject?.GetType().Name} (Behavior: {GetHashCode()}, Object: {AssociatedObject?.GetHashCode()})");
+        UnregisterHandlers();
+        base.OnDetaching();
+    }
+
+    protected override void OnAttachedToVisualTree()
+    {
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] OnAttachedToVisualTree (Behavior: {GetHashCode()}, Object: {AssociatedObject?.GetHashCode()})");
+        RegisterHandlers();
+    }
+
     protected override void OnDetachedFromVisualTree()
     {
-        if (AssociatedObject is not null)
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] OnDetachedFromVisualTree (Behavior: {GetHashCode()}, Object: {AssociatedObject?.GetHashCode()})");
+        UnregisterHandlers();
+    }
+
+    private void RegisterHandlers()
+    {
+        if (AssociatedObject is not null && _pressedHandler is not null)
         {
-            AssociatedObject.RemoveHandler(InputElement.PointerReleasedEvent, PointerReleased);
-            AssociatedObject.RemoveHandler(InputElement.PointerPressedEvent, PointerPressed);
-            AssociatedObject.RemoveHandler(InputElement.PointerMovedEvent, PointerMoved);
-            AssociatedObject.RemoveHandler(InputElement.PointerCaptureLostEvent, PointerCaptureLost);
+            AssociatedObject.RemoveHandler(InputElement.PointerPressedEvent, _pressedHandler);
+            AssociatedObject.AddHandler(InputElement.PointerPressedEvent, _pressedHandler, RoutingStrategies.Tunnel);
+            
+            AssociatedObject.RemoveHandler(InputElement.PointerReleasedEvent, _releasedHandler!);
+            AssociatedObject.AddHandler(InputElement.PointerReleasedEvent, _releasedHandler!, RoutingStrategies.Tunnel);
+            
+            AssociatedObject.RemoveHandler(InputElement.PointerMovedEvent, _movedHandler!);
+            AssociatedObject.AddHandler(InputElement.PointerMovedEvent, _movedHandler!, RoutingStrategies.Tunnel);
+            
+            AssociatedObject.RemoveHandler(InputElement.PointerCaptureLostEvent, _captureLostHandler!);
+            AssociatedObject.AddHandler(InputElement.PointerCaptureLostEvent, _captureLostHandler!, RoutingStrategies.Tunnel);
+        }
+    }
+
+    private void UnregisterHandlers()
+    {
+        if (AssociatedObject is not null && _pressedHandler is not null)
+        {
+            AssociatedObject.RemoveHandler(InputElement.PointerPressedEvent, _pressedHandler);
+            AssociatedObject.RemoveHandler(InputElement.PointerReleasedEvent, _releasedHandler!);
+            AssociatedObject.RemoveHandler(InputElement.PointerMovedEvent, _movedHandler!);
+            AssociatedObject.RemoveHandler(InputElement.PointerCaptureLostEvent, _captureLostHandler!);
         }
     }
 
     private void PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        var properties = e.GetCurrentPoint(AssociatedObject).Properties;
-        if (properties.IsLeftButtonPressed 
-            && AssociatedObject?.Parent is ItemsControl itemsControl && IsEnabled)
+        if (AssociatedObject == null) 
         {
-            _enableDrag = true;
-            _dragStarted = false;
-            _start = e.GetPosition(itemsControl);
-            _draggedIndex = -1;
-            _targetIndex = -1;
-            _itemsControl = itemsControl;
-            _draggedContainer = AssociatedObject;
-
-            if (_draggedContainer is not null)
-            {
-                SetDraggingPseudoClasses(_draggedContainer, true);
-            }
-
-            AddTransforms(_itemsControl);
-
-            _captured = true;
+            System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerPressed REJECTED - No AssociatedObject (Behavior: {GetHashCode()})");
+            return;
         }
+
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerPressed (Behavior: {GetHashCode()}, Object: {AssociatedObject.GetHashCode()}): Captured={_captured}, EnableDrag={_enableDrag}");
+
+        var properties = e.GetCurrentPoint(AssociatedObject).Properties;
+        if (properties.IsLeftButtonPressed && IsEnabled)
+        {
+            var itemsControl = FindItemsControl(AssociatedObject);
+            if (itemsControl is not null)
+            {
+                _enableDrag = true;
+                _dragStarted = false;
+                _start = e.GetPosition(itemsControl);
+                _draggedIndex = -1;
+                _targetIndex = -1;
+                _itemsControl = itemsControl;
+                _draggedContainer = AssociatedObject;
+
+                System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerPressed - Setup: DraggedIndex={_itemsControl.IndexFromContainer(_draggedContainer)}");
+
+                if (_draggedContainer is not null)
+                {
+                    SetDraggingPseudoClasses(_draggedContainer, true);
+                }
+
+                AddTransforms(_itemsControl);
+
+                _pointer = e.Pointer;
+                _captured = true;
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerPressed - FAILED: ItemsControl not found. Parent={AssociatedObject.Parent?.GetType().Name}, VisualParent={AssociatedObject.GetVisualParent()?.GetType().Name}");
+            }
+        }
+    }
+
+    private ItemsControl? FindItemsControl(Control? control)
+    {
+        if (control == null) return null;
+        
+        // Try visual tree
+        var itemsControl = control.FindAncestorOfType<ItemsControl>();
+        if (itemsControl != null) return itemsControl;
+
+        // Try manual visual parent traversal
+        Visual? v = control;
+        while (v != null)
+        {
+            if (v is ItemsControl ic) return ic;
+            v = v.GetVisualParent();
+        }
+
+        // Try logical tree
+        StyledElement? l = control;
+        while (l != null)
+        {
+            if (l is ItemsControl ic) return ic;
+            l = l.Parent;
+        }
+
+        return null;
     }
 
     private void PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (AssociatedObject == null) return;
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerReleased (Behavior: {GetHashCode()}, Object: {AssociatedObject.GetHashCode()}): Captured={_captured}, DragStarted={_dragStarted}");
         if (_captured)
         {
             if (e.InitialPressMouseButton == MouseButton.Left)
@@ -135,6 +232,8 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
 
     private void PointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
+        if (AssociatedObject == null) return;
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] PointerCaptureLost (Behavior: {GetHashCode()}, Object: {AssociatedObject.GetHashCode()})");
         Released();
         _captured = false;
     }
@@ -146,6 +245,10 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
             return;
         }
 
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Released - Executing (Behavior: {GetHashCode()})");
+
+        _enableDrag = false;
+
         RemoveTransforms(_itemsControl);
 
         if (_itemsControl is not null)
@@ -156,10 +259,20 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
             }
         }
 
+        // CRITICAL: Release capture BEFORE performing the move.
+        // If we move while captured, the item detaches and the capture system gets confused.
+        if (_pointer != null)
+        {
+            System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Releasing Pointer Capture BEFORE move (Behavior: {GetHashCode()})");
+            _pointer.Capture(null);
+            _pointer = null;
+        }
+
         if (_dragStarted)
         {
             if (_draggedIndex >= 0 && _targetIndex >= 0 && _draggedIndex != _targetIndex)
             {
+                System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Executing Move: {_draggedIndex} -> {_targetIndex} (Behavior: {GetHashCode()})");
                 MoveDraggedItem(_itemsControl, _draggedIndex, _targetIndex);
             }
         }
@@ -179,11 +292,11 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
 
         _draggedIndex = -1;
         _targetIndex = -1;
-        _enableDrag = false;
         _dragStarted = false;
         _itemsControl = null;
-
         _draggedContainer = null;
+
+        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Released - Finished (Behavior: {GetHashCode()})");
     }
 
     private void AddTransforms(ItemsControl? itemsControl)
@@ -232,14 +345,58 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
     {
         if (itemsControl?.ItemsSource is IList itemsSource)
         {
-            var draggedItem = itemsSource[draggedIndex];
-            itemsSource.RemoveAt(draggedIndex);
-            itemsSource.Insert(targetIndex, draggedItem);
+            bool moved = false;
+            try 
+            {
+                // Try to use Move method if it exists (ObservableCollection)
+#pragma warning disable IL2075
+                var moveMethod = itemsSource.GetType().GetMethod("Move", new[] { typeof(int), typeof(int) });
+#pragma warning restore IL2075
+                if (moveMethod != null)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Calling ObservableCollection.Move({draggedIndex}, {targetIndex})");
+                    moveMethod.Invoke(itemsSource, new object[] { draggedIndex, targetIndex });
+                    moved = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] MoveDraggedItem - Move failed: {ex.Message}");
+            }
+
+            if (!moved)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Calling RemoveAt/Insert({draggedIndex}, {targetIndex})");
+                var draggedItem = itemsSource[draggedIndex];
+                itemsSource.RemoveAt(draggedIndex);
+                itemsSource.Insert(targetIndex, draggedItem);
+            }
 
             if (itemsControl is SelectingItemsControl selectingItemsControl)
             {
                 selectingItemsControl.SelectedIndex = targetIndex;
             }
+
+            // CRITICAL: Manually ensure the new container at the target index has the behavior.
+            // Avalonia's style system often fails to re-apply behaviors during a Move operation.
+            Dispatcher.UIThread.Post(() =>
+            {
+                var newContainer = itemsControl.ContainerFromIndex(targetIndex);
+                if (newContainer != null)
+                {
+                    var behaviors = Interaction.GetBehaviors(newContainer);
+                    if (behaviors.Count == 0 || !behaviors.OfType<ItemDragBehavior>().Any())
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] RECOVERY: Manually re-attaching behavior to container at index {targetIndex}");
+                        behaviors.Add(new ItemDragBehavior 
+                        { 
+                            Orientation = this.Orientation,
+                            HorizontalDragThreshold = this.HorizontalDragThreshold,
+                            VerticalDragThreshold = this.VerticalDragThreshold
+                        });
+                    }
+                }
+            }, DispatcherPriority.Render);
         }
         else
         {
@@ -264,6 +421,7 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
 
     private void PointerMoved(object? sender, PointerEventArgs e)
     {
+        if (AssociatedObject == null) return;
         var properties = e.GetCurrentPoint(AssociatedObject).Properties;
         if (_captured
             && properties.IsLeftButtonPressed && IsEnabled)
@@ -304,6 +462,12 @@ public class ItemDragBehavior : StyledElementBehavior<Control>
                     {
                         return;
                     }
+                }
+
+                if (_dragStarted)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[ItemDragBehavior] Drag Started (Behavior: {GetHashCode()})");
+                    _pointer?.Capture(AssociatedObject);
                 }
             }
 

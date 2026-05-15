@@ -1,4 +1,4 @@
-﻿// Copyright (c) Wiesław Šoltés. All rights reserved.
+// Copyright (c) Wiesław Šoltés. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 using System;
 using System.Collections.Generic;
@@ -106,13 +106,17 @@ public class Interaction
             return;
         }
 
+        System.Diagnostics.Debug.WriteLine($"[Interaction] BehaviorsChanged for {e.Sender.GetType().Name} (Hash: {e.Sender.GetHashCode()})");
+
         if (oldCollection is { AssociatedObject: not null })
         {
+            System.Diagnostics.Debug.WriteLine($"[Interaction] Detaching old collection (Hash: {oldCollection.GetHashCode()}) from {e.Sender.GetHashCode()}");
             oldCollection.Detach();
         }
 
         if (newCollection is not null)
         {
+            System.Diagnostics.Debug.WriteLine($"[Interaction] Attaching new collection (Hash: {newCollection.GetHashCode()}) to {e.Sender.GetHashCode()}");
             newCollection.Attach(e.Sender);
             SetVisualTreeEventHandlersFromChangedEvent(e.Sender);
         }
@@ -142,19 +146,19 @@ public class Interaction
             styledElement.AttachedToLogicalTree += StyledElement_AttachedToLogicalTree_FromGetter;
             styledElement.DetachedFromLogicalTree -= StyledElement_DetachedFromLogicalTree_FromGetter;
             styledElement.DetachedFromLogicalTree += StyledElement_DetachedFromLogicalTree_FromGetter;
-  
+
             // Initialized
 
             styledElement.Initialized -= StyledElement_Initialized_FromChangedEvent;
             styledElement.Initialized -= StyledElement_Initialized_FromGetter;
             styledElement.Initialized += StyledElement_Initialized_FromGetter;
-            
+
             // DataContextChanged
 
             styledElement.DataContextChanged -= StyledElement_DataContextChanged_FromChangedEvent;
             styledElement.DataContextChanged -= StyledElement_DataContextChanged_FromGetter;
             styledElement.DataContextChanged += StyledElement_DataContextChanged_FromGetter;
-  
+
             // ResourcesChanged
 
             styledElement.ResourcesChanged -= StyledElement_ResourcesChanged_FromChangedEvent;
@@ -218,13 +222,13 @@ public class Interaction
             styledElement.Initialized -= StyledElement_Initialized_FromGetter;
             styledElement.Initialized -= StyledElement_Initialized_FromChangedEvent;
             styledElement.Initialized += StyledElement_Initialized_FromChangedEvent;
-            
+
             // DataContextChanged
 
             styledElement.DataContextChanged -= StyledElement_DataContextChanged_FromGetter;
             styledElement.DataContextChanged -= StyledElement_DataContextChanged_FromChangedEvent;
             styledElement.DataContextChanged += StyledElement_DataContextChanged_FromChangedEvent;
-  
+
             // ResourcesChanged
 
             styledElement.ResourcesChanged -= StyledElement_ResourcesChanged_FromGetter;
@@ -266,7 +270,7 @@ public class Interaction
         {
             return;
         }
-
+        System.Diagnostics.Debug.WriteLine($"[Interaction] Visual_AttachedToVisualTree for {sender.GetType().Name} (Hash: {sender.GetHashCode()})");
         GetBehaviors(d).Attach(d);
         GetBehaviors(d).AttachedToVisualTree();
     }
@@ -277,18 +281,18 @@ public class Interaction
         {
             return;
         }
-
+        System.Diagnostics.Debug.WriteLine($"[Interaction] Visual_DetachedFromVisualTree for {sender.GetType().Name} (Hash: {sender.GetHashCode()})");
         GetBehaviors(d).DetachedFromVisualTree();
         GetBehaviors(d).Detach();
     }
- 
+
     private static void Visual_AttachedToVisualTree_FromChangedEvent(object? sender, VisualTreeAttachmentEventArgs e)
     {
         if (sender is not AvaloniaObject d)
         {
             return;
         }
-
+        System.Diagnostics.Debug.WriteLine($"[Interaction] Visual_AttachedToVisualTree_FromChangedEvent for {sender.GetType().Name} (Hash: {sender.GetHashCode()})");
         GetBehaviors(d).AttachedToVisualTree();
     }
 
@@ -298,7 +302,7 @@ public class Interaction
         {
             return;
         }
-
+        System.Diagnostics.Debug.WriteLine($"[Interaction] Visual_DetachedFromVisualTree_FromChangedEvent for {sender.GetType().Name} (Hash: {sender.GetHashCode()})");
         GetBehaviors(d).DetachedFromVisualTree();
     }
 
@@ -323,7 +327,7 @@ public class Interaction
 
         GetBehaviors(d).DetachedFromLogicalTree();
     }
- 
+
     private static void StyledElement_AttachedToLogicalTree_FromChangedEvent(object? sender, LogicalTreeAttachmentEventArgs e)
     {
         if (sender is not AvaloniaObject d)
@@ -365,7 +369,7 @@ public class Interaction
 
         GetBehaviors(d).Unloaded();
     }
- 
+
     private static void Control_Loaded_FromChangedEvent(object? sender, RoutedEventArgs e)
     {
         if (sender is not AvaloniaObject d)
@@ -387,7 +391,7 @@ public class Interaction
     }
 
     // Initialized
-    
+
     private static void StyledElement_Initialized_FromGetter(object? sender, EventArgs e)
     {
         if (sender is not AvaloniaObject d)
@@ -409,7 +413,7 @@ public class Interaction
     }
 
     // DataContextChanged
-    
+
     private static void StyledElement_DataContextChanged_FromGetter(object? sender, EventArgs e)
     {
         if (sender is not AvaloniaObject d)
@@ -431,7 +435,7 @@ public class Interaction
     }
 
     // ResourcesChanged
-    
+
     private static void StyledElement_ResourcesChanged_FromGetter(object? sender, ResourcesChangedEventArgs e)
     {
         if (sender is not AvaloniaObject d)
@@ -453,7 +457,7 @@ public class Interaction
     }
 
     // ActualThemeVariantChanged
-    
+
     private static void StyledElement_ActualThemeVariantChanged_FromGetter(object? sender, EventArgs e)
     {
         if (sender is not AvaloniaObject d)
